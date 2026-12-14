@@ -1,0 +1,66 @@
+name: Gatling load test
+
+on:
+  push:
+    branches: [master, main]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      usersPerSec:
+        description: New virtual users per second
+        default: '5'
+      durationSec:
+        description: Duration of the steady-load phase, in seconds
+        default: '30'
+
+permissions:
+  contents: read
+
+jobs:
+  load-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: lts/*
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      # Caches Gradle and validates the wrapper jar against Gradle's published checksums.
+      - uses: gradle/actions/setup-gradle@v6
+
+      - name: Start the Petstore API
+        run: |
+          ./app/start-petstore-api.sh > app.log 2>&1 &
+          for i in $(seq 1 60); do
+            if curl -sf http://localhost:3000/api/pets > /dev/null; then
+              echo "Petstore API is up"; exit 0
+            fi
+            sleep 2
+          done
+          echo "Petstore API did not start:"; cat app.log; exit 1
+
+      - name: Run load test
+        env:
+          USERS_PER_SEC: ${{ inputs.usersPerSec || '5' }}
+          DURATION_SEC: ${{ inputs.durationSec || '30' }}
+        run: >
+          ./gradlew gatlingRun --simulation petstore.PetStoreSimulation
+          "-DusersPerSec=$USERS_PER_SEC"
+          "-DdurationSec=$DURATION_SEC"
+
+      - name: Upload Gatling report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: gatling-report
+          path: |
+            build/reports/gatling/
+            app.log
