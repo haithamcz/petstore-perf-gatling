@@ -1,0 +1,24 @@
+plugins {
+    id 'java'
+    id 'io.gatling.gradle' version '3.16.1'   // brings Gatling 3.16.1
+}
+
+java {
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(21)
+    }
+}
+
+repositories {
+    mavenCentral()
+}
+
+// Load settings read by PetStoreSimulation. Pass them on the command line, e.g.
+//   ./gradlew gatlingRun -DusersPerSec=10 -DdurationSec=60 -DmaxP95Ms=300
+def loadSettings = ['baseUrl', 'usersPerSec', 'durationSec', 'maxP95Ms', 'maxFailedPercent']
+
+gatling {
+    systemProperties = loadSettings
+            .collectEntries { name -> [(name): providers.systemProperty(name).orNull] }
+            .findAll { it.value != null }
+}
